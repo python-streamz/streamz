@@ -34,23 +34,25 @@ class Sum(Aggregation):
 
 
 class Mean(Aggregation):
+    def _result(self, totals, counts, batch):
+        if isinstance(counts, Number) and counts == 0:
+            # Subtracting expired values can leave rounding error in the total.
+            return (type(totals)(0), counts), batch.iloc[:0].mean()
+        return (totals, counts), totals / counts
+
     def on_new(self, acc, new):
         totals, counts = acc
         if len(new):
             totals = totals + new.sum()
             counts = counts + new.count()
-        if isinstance(counts, Number) and counts == 0:
-            counts = 1
-        return (totals, counts), totals / counts
+        return self._result(totals, counts, new)
 
     def on_old(self, acc, old):
         totals, counts = acc
         if len(old):
             totals = totals - old.sum()
             counts = counts - old.count()
-        if isinstance(counts, Number) and counts == 0:
-            counts = 1
-        return (totals, counts), totals / counts
+        return self._result(totals, counts, old)
 
     def initial(self, new):
         s, c = new.sum(), new.count()
