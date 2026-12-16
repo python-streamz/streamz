@@ -1706,9 +1706,12 @@ class combine_latest(Stream):
                                "a new ``emit_on`` or running "
                                "``node.emit_on=tuple(node.upstreams)`` to "
                                "emit on all incoming data")
-        self.last.pop(self.upstreams.index(upstream))
-        self.metadata.pop(self.upstreams.index(upstream))
-        self.missing.remove(upstream)
+        idx = self.upstreams.index(upstream)
+        self.last.pop(idx)
+        metadata = self.metadata.pop(idx)
+        if metadata:
+            self._release_refs(metadata)
+        self.missing.discard(upstream)
         super(combine_latest, self)._remove_upstream(upstream)
         if self._initial_emit_on is None:
             self.emit_on = self.upstreams

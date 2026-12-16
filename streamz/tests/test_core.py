@@ -1827,6 +1827,22 @@ def test_connect_combine_latest():
     assert L == [(1, 1, 1)]
 
 
+def test_disconnect_combine_latest_after_emit():
+    a, b, c = Stream(), Stream(), Stream()
+    combined = a.combine_latest(b, c, emit_on=a)
+    output = combined.sink_to_list()
+    ref = RefCounter()
+    b.emit(2, metadata=[{'ref': ref}])
+    c.emit(3)
+    a.emit(1)
+    assert ref.count == 1
+
+    b.disconnect(combined)
+    assert ref.count == 0
+    a.emit(4)
+    assert output == [(1, 2, 3), (4, 3)]
+
+
 def test_connect_discombine_latest():
     a = Stream()
     b = Stream()
