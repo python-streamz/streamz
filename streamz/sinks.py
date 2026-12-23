@@ -20,7 +20,16 @@ class Sink(Stream):
 
     def destroy(self):
         super().destroy()
-        _global_sinks.remove(self)
+        _global_sinks.discard(self)
+
+    def _add_upstream(self, upstream):
+        super()._add_upstream(upstream)
+        _global_sinks.add(self)
+
+    def _remove_upstream(self, upstream):
+        super()._remove_upstream(upstream)
+        if not self.upstreams:
+            _global_sinks.discard(self)
 
 
 @Stream.register_api()
