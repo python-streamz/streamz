@@ -60,6 +60,35 @@ def test_sink_to_textfile_closes():
             fp.write(".")
 
 
+def test_disconnected_sink_can_be_collected():
+    source = Stream()
+    sink = source.sink(print)
+    ref = weakref.ref(sink)
+    source.disconnect(sink)
+    del sink
+
+    assert ref() is None
+
+
+def test_sink_retained_until_last_disconnect_and_on_reconnect():
+    first, second = Stream(), Stream()
+    values = []
+    sink = first.sink(values.append)
+    second.connect(sink)
+    first.disconnect(sink)
+    assert sink in _global_sinks
+    second.emit(1)
+
+    second.disconnect(sink)
+    assert sink not in _global_sinks
+    first.connect(sink)
+    assert sink in _global_sinks
+    first.emit(2)
+    assert values == [1, 2]
+    first.disconnect(sink)
+    sink.destroy()
+
+
 def test_sink_destroy():
     source = Stream()
     sink = Sink(source)
