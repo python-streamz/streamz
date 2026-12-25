@@ -906,6 +906,16 @@ def test_groupby_windowing_n(func, n, getter, grouper, indexer):
     assert_eq(L[-1], f(last))
 
 
+def test_window_mean_recovers_from_empty_count():
+    sdf = DataFrame(example=pd.DataFrame({'value': pd.Series(dtype=float)}))
+    means = sdf.value.window(n=2).mean().stream.sink_to_list()
+
+    for batch in [[], [1e16], [1.0], [np.nan, np.nan], [8.0]]:
+        sdf.emit(pd.DataFrame({'value': pd.Series(batch, dtype=float)}))
+
+    np.testing.assert_allclose(means, [np.nan, 1e16, 5e15, np.nan, 8.0])
+
+
 def test_windowing_value_empty_intermediate_index(stream):
     def preprocess(df):
         mask = df["amount"] == 5
