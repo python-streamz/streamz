@@ -13,6 +13,7 @@ import pytest
 
 from tornado.queues import Queue
 from tornado.ioloop import IOLoop
+from tornado.locks import Event
 from tornado import gen
 
 import streamz as sz
@@ -1541,6 +1542,34 @@ def test_latest():
 
     yield gen.sleep(0.060)
     assert L == [2, 4]
+
+
+@gen_test()
+def test_latest_drains_pending_value_after_backpressure():
+    source = Stream(asynchronous=True)
+    started = Event()
+    release = Event()
+    finished = Event()
+    values = []
+
+    @gen.coroutine
+    def slow_write(value):
+        values.append(value)
+        if value == 1:
+            started.set()
+            yield release.wait()
+        else:
+            finished.set()
+
+    source.latest().sink(slow_write)
+    source.emit(1)
+    yield started.wait()
+    source.emit(2)
+    source.emit(3)
+    IOLoop.current().add_callback(release.set)
+
+    yield gen.with_timeout(timedelta(seconds=1), finished.wait())
+    assert values == [1, 3]
 
 
 def test_latest_ref_counts():

@@ -2044,8 +2044,10 @@ class latest(Stream):
     def cb(self):
         while True:
             yield self.condition.wait()
-            [x] = self.next
-            yield self._emit(x, self.next_metadata)
+            while self.next:
+                [x] = self.next
+                self.next = []
+                yield self._emit(x, self.next_metadata)
 
 
 def sync(loop, func, *args, **kwargs):
