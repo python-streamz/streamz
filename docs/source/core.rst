@@ -71,12 +71,10 @@ Accumulating State
 .. autosummary::
    accumulate
 
-Map and sink both pass data directly through a stream.  One piece of data comes
-in, either one or zero pieces go out.  Accumulate allows you to track some
-state within the pipeline.  It takes an accumulation function that takes the
-previous state, the new element, and then returns a new state and a new element
-to emit.  In the following example we make an accumulator that keeps a running
-total of the elements seen so far.
+``accumulate`` keeps state between inputs and emits one value per input.
+Without a ``start`` value, it stores and emits the first input unchanged.
+For each subsequent input, it calls the accumulation function with the
+previous state and the new input.  Here the function returns a running total.
 
 .. code-block:: python
 
@@ -97,19 +95,20 @@ total of the elements seen so far.
     >>> source.emit(4)
     10
 
-The accumulation function above is particularly simple, the state that we store
-and the value that we emit are the same.  In more complex situations we might
-want to keep around different state  than we emit.  For example lets count the
-number of distinct elements that we have seen so far.
+With ``returns_state=True``, the function returns a pair containing the new
+state and the value to emit.  For example, we can store a set of distinct
+elements and emit its size.
 
 .. code-block:: python
 
-   def num_distinct(state, new):
-       state.add(new)
-       return state, len(state)
+    def num_distinct(state, new):
+        state.add(new)
+        return state, len(state)
 
     source = Stream()
     source.accumulate(num_distinct, returns_state=True, start=set()).sink(print)
+
+.. code-block:: python
 
     >>> source.emit('cat')
     1
@@ -120,7 +119,33 @@ number of distinct elements that we have seen so far.
     >>> source.emit('mouse')
     3
 
-Accumulators allow us to build many interesting operations.
+Returning ``(state, None)`` still emits ``None``.  For example, when adding
+successive pairs of numbers, we only have a sum after every second input.
+Passing ``start=None`` lets ``pair_sum`` handle the first input.  A downstream
+filter can then discard ``None`` while keeping sums of zero.
+
+.. code-block:: python
+
+    from streamz import Stream
+
+    def pair_sum(first, value):
+        if first is None:
+            return value, None
+        return None, first + value
+
+    source = Stream()
+    totals = source.accumulate(pair_sum, start=None, returns_state=True)
+    raw = totals.sink_to_list()
+    sums = totals.filter(lambda total: total is not None).sink_to_list()
+
+.. code-block:: python
+
+    >>> for value in [3, -3, 4, 1]:
+    ...     source.emit(value)
+    >>> raw
+    [None, 0, None, 5]
+    >>> sums
+    [0, 5]
 
 
 Flow Control
