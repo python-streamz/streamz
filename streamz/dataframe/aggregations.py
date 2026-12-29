@@ -246,10 +246,9 @@ def diff_loc(dfs, new, window=None):
 
 
 def diff_expanding(dfs, new, window=None):
-    dfs = deque(dfs)
-    if len(new) > 0:
-        dfs.append(new)
-    return dfs, []
+    # Expanding windows never evict rows. Only the aggregation's own state
+    # is needed on the next update, including when resuming a checkpoint.
+    return deque(), []
 
 
 def diff_align(dfs, groupers):
@@ -514,6 +513,9 @@ class ValueCounts(Aggregation):
 
     def on_old(self, acc, new, grouper=None):
         result = acc.sub(new.value_counts(), fill_value=0).astype(int)
+        # Keep unobserved categories, but discard expired ordinary keys.
+        if not hasattr(result.index, 'categories'):
+            result = result[result != 0]
         result.index.name = acc.index.name
         return result, result
 

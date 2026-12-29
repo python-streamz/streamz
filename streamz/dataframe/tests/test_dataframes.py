@@ -304,6 +304,23 @@ def test_groupby_aggregate(agg, grouper, indexer, stream):
     assert assert_eq(L[-1], f(df))
 
 
+@pytest.mark.parametrize('categorical', [False, True])
+def test_window_value_counts_expired_keys(categorical):
+    data = pd.Series(['a', 'b', 'b', 'c', None, None, 'a', 'a'], name='x')
+    if categorical:
+        data = data.astype('category')
+    stream = Series(example=data.iloc[:0])
+    results = stream.window(n=2, with_state=True).value_counts().stream.sink_to_list()
+
+    for i in range(0, len(data), 2):
+        batch = data.iloc[i:i + 2]
+        stream.emit(batch)
+        state, result = results[-1]
+        expected = batch.value_counts().sort_index()
+        assert_eq(result.sort_index(), expected)
+        assert_eq(state['state'].sort_index(), expected)
+
+
 def test_value_counts(stream):
     s = pd.Series(['a', 'b', 'a'])
 
@@ -750,6 +767,37 @@ def test_expanding(func):
     result = pd.concat(L, axis=1).T.astype(float)
     expected = func(pd.concat([df] * 5, ignore_index=True).expanding())
     assert_eq(result, expected)
+
+
+def test_expanding_checkpoint_without_input_history():
+    df = pd.DataFrame({'x': [1., 2., 3., 4.]})
+    sdf = DataFrame(example=df.iloc[:0])
+    results = sdf.expanding(with_state=True).sum().stream.sink_to_list()
+    sdf.emit(df.iloc[:2])
+    state, result = results[-1]
+    assert_eq(result, df.iloc[:2].sum())
+    assert not state['dfs']
+
+    # A checkpoint from an older stream may still contain a history.
+    state['dfs'].append(df.iloc[:2])
+    resumed = DataFrame(example=df.iloc[:0])
+    outputs = resumed.expanding(with_state=True, start=state).sum().stream.sink_to_list()
+    resumed.emit(df.iloc[2:])
+    resumed_state, result = outputs[-1]
+    assert_eq(result, df.sum())
+    assert not resumed_state['dfs']
+    assert len(state['dfs']) == 1
+
+
+def test_ewm_checkpoint_without_input_history():
+    df = pd.DataFrame({'x': [1., 2., 3., 4.]})
+    sdf = DataFrame(example=df.iloc[:0])
+    results = sdf.ewm(1, with_state=True).mean().stream.sink_to_list()
+    for i in range(len(df)):
+        sdf.emit(df.iloc[i:i + 1])
+    state, result = results[-1]
+    assert_eq(result.reset_index(drop=True), df.ewm(1).mean().tail(1).reset_index(drop=True))
+    assert not state['dfs']
 
 
 def test_ewm_mean():
