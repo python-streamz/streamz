@@ -231,9 +231,10 @@ def diff_loc(dfs, new, window=None):
     old = []
     if len(dfs) > 0:
         mx = max(df.index.max() for df in dfs)
-        mn = mx - pd.Timedelta(window) + pd.Timedelta('1ns')
-        while pd.Timestamp(dfs[0].index.min()) < mn:
-            o = dfs[0].loc[:mn]
+        # The window is (cutoff, mx]. Label slices include the cutoff.
+        cutoff = mx - pd.Timedelta(window)
+        while dfs and pd.Timestamp(dfs[0].index.min()) <= cutoff:
+            o = dfs[0].loc[:cutoff]
             if len(old) > 0:
                 old.append(o)
             else:
