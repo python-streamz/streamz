@@ -906,6 +906,22 @@ def test_groupby_windowing_n(func, n, getter, grouper, indexer):
     assert_eq(L[-1], f(last))
 
 
+@pytest.mark.parametrize('window', ['1ns', '2ns'])
+@pytest.mark.parametrize('split', [0, 1, 3])
+def test_windowing_value_nanosecond_boundary(window, split):
+    # A batch boundary must not affect which rows survive the time window.
+    index = pd.to_datetime([0, 1, 1, 2], unit='ns')
+    df = pd.DataFrame({'x': [1, 10, 20, 100]}, index=index)
+    sdf = DataFrame(example=df.iloc[:0])
+    output = sdf.window(window).x.sum().stream.sink_to_list()
+
+    if split:
+        sdf.emit(df.iloc[:split])
+    sdf.emit(df.iloc[split:])
+
+    assert output[-1] == df.x.rolling(window).sum().iloc[-1]
+
+
 def test_windowing_value_empty_intermediate_index(stream):
     def preprocess(df):
         mask = df["amount"] == 5
