@@ -1814,6 +1814,24 @@ def test_disconnect_zip():
     assert L == [(1, 1)]
 
 
+def test_disconnect_zip_releases_buffered_metadata():
+    a, b, c = Stream(), Stream(), Stream()
+    zipped = a.zip(b, c)
+    output = zipped.sink_to_list()
+    kept, dropped = RefCounter(), RefCounter()
+    a.emit(1, metadata=[{'ref': kept}])
+    b.emit(2, metadata=[{'ref': dropped}])
+    b.emit(3, metadata=[{'ref': dropped}])
+    assert dropped.count == 2
+
+    b.disconnect(zipped)
+    assert dropped.count == 0
+    assert kept.count == 1
+    c.emit(4)
+    assert output == [(1, 4)]
+    assert kept.count == 0
+
+
 def test_connect_combine_latest():
     a = Stream()
     b = Stream()
