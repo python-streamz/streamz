@@ -89,15 +89,22 @@ class Size(Aggregation):
         return 0
 
 
+def _variance(x, x2, n, ddof):
+    # Mask the denominator without changing the counts kept for later batches.
+    if isinstance(n, Number):
+        if n == 0 or n <= ddof:
+            return np.nan
+    else:
+        n = n.where(n > ddof)
+    result = (x2 / n) - (x / n) ** 2
+    if ddof != 0:
+        result = result * n / (n - ddof)
+    return result
+
+
 class Var(Aggregation):
     def __init__(self, ddof=1):
         self.ddof = ddof
-
-    def _compute_result(self, x, x2, n):
-        result = (x2 / n) - (x / n) ** 2
-        if self.ddof != 0:
-            result = result * n / (n - self.ddof)
-        return result
 
     def on_new(self, acc, new):
         x, x2, n = acc
@@ -106,7 +113,7 @@ class Var(Aggregation):
             x2 = x2 + (new ** 2).sum()
             n = n + new.count()
 
-        return (x, x2, n), self._compute_result(x, x2, n)
+        return (x, x2, n), _variance(x, x2, n, self.ddof)
 
     def on_old(self, acc, new):
         x, x2, n = acc
@@ -115,7 +122,7 @@ class Var(Aggregation):
             x2 = x2 - (new ** 2).sum()
             n = n - new.count()
 
-        return (x, x2, n), self._compute_result(x, x2, n)
+        return (x, x2, n), _variance(x, x2, n, self.ddof)
 
     def initial(self, new):
         s = new.sum()
@@ -550,12 +557,6 @@ class GroupbyMean(GroupbyAggregation):
 
 
 class GroupbyVar(GroupbyAggregation):
-    def _compute_result(self, x, x2, n):
-        result = (x2 / n) - (x / n) ** 2
-        if self.ddof != 0:
-            result = result * n / (n - self.ddof)
-        return result
-
     def on_new(self, acc, new, grouper=None):
         x, x2, n = acc
         g = self.grouped(new, grouper=grouper)
@@ -564,7 +565,7 @@ class GroupbyVar(GroupbyAggregation):
             x2 = x2.add(g.agg(lambda x: (x**2).sum()), fill_value=0)
             n = n.add(g.count(), fill_value=0)
 
-        return (x, x2, n), self._compute_result(x, x2, n)
+        return (x, x2, n), _variance(x, x2, n, self.ddof)
 
     def on_old(self, acc, old, grouper=None):
         x, x2, n = acc
@@ -574,7 +575,7 @@ class GroupbyVar(GroupbyAggregation):
             x2 = x2.sub(g.agg(lambda x: (x**2).sum()), fill_value=0)
             n = n.sub(g.count(), fill_value=0)
 
-        return (x, x2, n), self._compute_result(x, x2, n)
+        return (x, x2, n), _variance(x, x2, n, self.ddof)
 
     def initial(self, new, grouper=None):
         if hasattr(grouper, 'iloc'):
