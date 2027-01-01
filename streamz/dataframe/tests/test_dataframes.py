@@ -752,6 +752,31 @@ def test_expanding(func):
     assert_eq(result, expected)
 
 
+@pytest.mark.parametrize('grouped', [True, False])
+def test_window_variance_insufficient_observations(grouped):
+    df = pd.DataFrame({'x': [1., 3., 5., np.nan], 'y': [1., 2., 3., 4.]})
+    sdf = DataFrame(example=df)
+
+    def variance(frame):
+        if grouped:
+            frame = frame.groupby(frame.y > 0)
+        return frame.var(ddof=2)
+
+    results = variance(sdf.window(n=3)).stream.sink_to_list()
+    for i in range(len(df)):
+        sdf.emit(df.iloc[i:i + 1])
+        assert_eq(results[-1], variance(df.iloc[:i + 1].tail(3)))
+
+
+def test_series_variance_insufficient_observations():
+    df = pd.DataFrame({'x': [1., 3., 5., np.nan]})
+    sdf = DataFrame(example=df)
+    results = sdf.x.window(n=3).var(ddof=2).stream.sink_to_list()
+    for i in range(len(df)):
+        sdf.emit(df.iloc[i:i + 1])
+        assert_eq(results[-1], df.x.iloc[:i + 1].tail(3).var(ddof=2))
+
+
 def test_ewm_mean():
     sdf = DataFrame(example=pd.DataFrame(columns=['x', 'y']))
     L = sdf.ewm(1).mean().stream.gather().sink_to_list()
